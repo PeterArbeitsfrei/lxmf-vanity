@@ -1,6 +1,6 @@
 # lxmf-vanity
 
-Finds a [Reticulum](https://reticulum.network) identity whose LXMF address matches a chosen hex prefix, suffix, or both, on CPU cores, an Apple GPU (Metal), an NVIDIA GPU (CUDA), or several GPU machines at once. The result is a standard 64-byte Reticulum identity file that you can load into Sideband, MeshChat or NomadNet.
+Finds a [Reticulum](https://reticulum.network) identity whose LXMF address matches a chosen hex prefix, suffix, or both. It runs on CPU cores, Apple GPUs (Metal), NVIDIA GPUs (CUDA), AMD GPUs (ROCm/HIP), or several GPU machines at once. The result is a standard 64-byte Reticulum identity file that you can load into Sideband, MeshChat or NomadNet.
 
 ```sh
 cargo build --release
@@ -18,14 +18,9 @@ the 32-digit address:
 
 These save to `suffix-beef.identity` and `b00b-beef.identity`, respectively.
 The prefix and suffix together may contain at most 32 hex digits. Each fixed
-digit multiplies the average search time by 16.
-
-On an AMD GPU with ROCm installed, build the HIP backend with
-`cargo build --release --features hip`, then run
-`./target/release/lxmf-vanity --gpu b00b --suffix beef`.
-Run `./target/release/lxmf-vanity --gpu-self-test` first to compare GPU
-results with the CPU. `hipcc` defaults to `/opt/rocm/bin/hipcc`; set `HIPCC`
-when it is elsewhere. The HIP backend currently uses the first ROCm device.
+digit multiplies the average search time by 16. Verify a combined result with
+`rnid -i b00b-beef.identity -H lxmf.delivery`, checking both ends of the
+reported address.
 
 The identity file holds the private key, so it's written readable only by you. Keep it private, and never commit it (`.gitignore` excludes `*.identity`).
 
@@ -35,7 +30,7 @@ Prefixes and suffixes are hex only: 0–9 and a–f (zero, not the letter O).
 
 Each extra hex digit means 16 times as many tries.
 
-| Prefix length | Tries on average | M5 Max CPU (109 M/s) | M5 Max GPU + CPU (258 M/s) | One NVIDIA GB10 (630 M/s) | Four GB10s (2.5 G/s) |
+| Fixed hex digits | Tries on average | M5 Max CPU (109 M/s) | M5 Max GPU + CPU (258 M/s) | One NVIDIA GB10 (630 M/s) | Four GB10s (2.5 G/s) |
 |---|---|---|---|---|---|
 | 7 | 268 million | 2.5 s | 1 s | under 1 s | under 1 s |
 | 8 | 4.3 billion | 40 s | 17 s | 7 s | 2 s |
@@ -141,6 +136,23 @@ cargo build --release --features cuda
 
 If the CUDA libraries aren't found, set `LD_LIBRARY_PATH=/usr/local/cuda/lib64`.
 
+## On an AMD GPU
+
+Install ROCm with its HIP compiler and runtime for your GPU. Build the HIP
+backend, then check it against the CPU before starting a search:
+
+```sh
+cargo build --release --features hip
+./target/release/lxmf-vanity --gpu-self-test
+./target/release/lxmf-vanity --gpu b00b --suffix beef
+```
+
+The last command saves `b00b-beef.identity`. `--gpu --cpu` also uses the CPU
+cores. The HIP backend uses the first ROCm device. It looks for `hipcc` at
+`/opt/rocm/bin/hipcc`; set `HIPCC` to another path before building if needed.
+The runtime library must be available to the loader, usually from
+`/opt/rocm/lib`.
+
 ## On several GPU machines
 
 `fleet.sh` copies the source to each machine, builds it there, and searches on all of them at once. The first to find a match wins. The others are stopped, the identity is copied back, and every remote copy is deleted. Ctrl-C stops them all.
@@ -183,9 +195,9 @@ Making a fresh pair of keys for every try is slow. Instead:
 - **Fixed Ed25519 key:** each CPU or GPU thread picks one random Ed25519 key and keeps it.
 - **Stepping X25519 keys:** it walks X25519 private keys `k, k+8, k+16, …` from a random start. Steps of 8 keep each key valid as it is.
 - **Cheap public keys:** each public key comes from the previous two by Montgomery differential addition, a handful of field multiplications instead of a full scalar multiplication.
-- **Shared inversions:** the projective Z coordinates are inverted in batches with Montgomery's trick: 64 keys per inversion on CUDA, 256 on Metal.
+- **Shared inversions:** the projective Z coordinates are inverted in batches with Montgomery's trick: 64 keys per inversion on CUDA and HIP, 256 on Metal.
 
-One copy of the GPU code, `src/gpu/common.h`, serves both GPUs. `kernel.cu` and `kernel.metal` only adapt it, with type names, address spaces and atomics.
+The GPU search in `src/gpu/common.h` is shared by CUDA, HIP, and Metal.
 
 **Checking results:**
 - Every match, from the CPU or GPU, is recomputed from scratch with `x25519-dalek` before it's saved.

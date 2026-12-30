@@ -353,8 +353,8 @@ Finds a Reticulum identity whose LXMF address matches the requested prefix
 and/or suffix. Saves it to <prefix>[-<suffix>].identity, or suffix-<suffix>.identity.
 
   (no flag)        search on every CPU core
-  --gpu            search on the GPU: Metal on a Mac, CUDA elsewhere
-                   (CUDA needs --features cuda, AMD needs --features hip)
+  --gpu            search on the GPU: Metal on a Mac, CUDA or HIP on Linux
+                   (NVIDIA needs --features cuda, AMD needs --features hip)
   --gpu --cpu      search on the GPU and the remaining CPU cores together
   --gpu-self-test  check the GPU's results against the CPU";
 
